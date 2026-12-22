@@ -1,0 +1,1298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="pillowfort:desktop-only">
+  <title>Imperial Expansion</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/",
+      "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+    }
+  }
+  </script>
+  <style>
+    @font-face {
+      font-family: 'Spectral';
+      src: url('assets/fonts/Spectral-Regular.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Spectral';
+      src: url('assets/fonts/Spectral-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      background: #0b2239;
+      font-family: 'Spectral', Georgia, 'Segoe UI', serif;
+      color: #f7f1e3;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* Title Screen */
+    #title-overlay {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at 50% 42%, rgba(9, 28, 48, 0.35), rgba(6, 18, 32, 0.78));
+      pointer-events: auto;
+      transition: opacity 0.35s ease;
+    }
+
+    #title-overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+      display: none;
+    }
+
+    .title-card {
+      width: min(740px, 94vw);
+      background: linear-gradient(165deg, rgba(16, 33, 52, 0.90), rgba(11, 22, 36, 0.94));
+      border: 2px solid rgba(226, 183, 92, 0.72);
+      border-radius: 16px;
+      padding: 26px 30px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 226, 160, 0.14);
+      text-align: center;
+    }
+
+    .title-crest {
+      font-size: 13px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: #f0c36d;
+      margin-bottom: 6px;
+    }
+
+    .title-card h1 {
+      font-size: clamp(28px, 4.4vw, 44px);
+      line-height: 1.1;
+      color: #fff5dc;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.7);
+      margin-bottom: 6px;
+    }
+
+    .title-sub {
+      font-size: 15px;
+      color: #c8d8e8;
+      margin-bottom: 14px;
+    }
+
+    .mode-row {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 16px;
+    }
+
+    .mode-group {
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(8, 19, 31, 0.78);
+      border: 1.5px solid rgba(226, 183, 92, 0.52);
+      border-radius: 10px;
+      padding: 4px;
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: #c8d8e8;
+      border-radius: 7px;
+      padding: 7px 22px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .mode-btn:hover {
+      color: #fff6dc;
+      background: rgba(240, 195, 109, 0.14);
+    }
+
+    .mode-btn.active {
+      background: linear-gradient(180deg, rgba(234, 185, 85, 0.42), rgba(196, 136, 37, 0.42));
+      border-color: #ffd97d;
+      color: #fff9e6;
+      box-shadow: 0 0 12px rgba(234, 185, 85, 0.28);
+    }
+
+    .captain-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .captain-grid.single-player {
+      grid-template-columns: 1fr;
+    }
+
+    .captain-grid.single-player .captain-box.p1 {
+      max-width: 460px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .captain-grid.single-player .captain-box.p2 {
+      display: none;
+    }
+
+    .captain-box {
+      background: rgba(8, 19, 31, 0.72);
+      border-radius: 12px;
+      padding: 14px 16px;
+      text-align: left;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .captain-box.p1 {
+      border-color: rgba(235, 87, 74, 0.75);
+    }
+
+    .captain-box.p2 {
+      border-color: rgba(68, 157, 245, 0.75);
+    }
+
+    .captain-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .flag-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .p1 .flag-dot { background: #e84c3d; box-shadow: 0 0 8px #e84c3d; }
+    .p2 .flag-dot { background: #3498db; box-shadow: 0 0 8px #3498db; }
+
+    .captain-box input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(240, 195, 109, 0.45);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff8e7;
+      font-family: inherit;
+      font-size: 16px;
+      outline: none;
+      margin-bottom: 8px;
+    }
+
+    .captain-box input:focus {
+      border-color: #f0c36d;
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    .ctrl-mini {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #b8cbe0;
+    }
+
+    .ctrl-mini b {
+      color: #f4d081;
+    }
+
+    .start-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 8px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #eab955, #c48825);
+      color: #1a1104;
+      border: 1.5px solid #ffe299;
+      border-radius: 10px;
+      padding: 12px 34px;
+      font-family: inherit;
+      font-size: 20px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .goal-hint {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #d6c8a8;
+    }
+
+    /* Gameplay Split-Screen HUD */
+    #hud-overlay {
+      display: none;
+    }
+
+    #hud-overlay.active {
+      display: block;
+    }
+
+    .split-divider {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 3px;
+      transform: translateX(-50%);
+      background: linear-gradient(180deg, rgba(240, 195, 109, 0.9), rgba(145, 104, 38, 0.75), rgba(240, 195, 109, 0.9));
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.7);
+      z-index: 12;
+    }
+
+    /* Top-Center Shared Bar & Minimap */
+    .center-top {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+    }
+
+    .match-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(9, 21, 35, 0.86);
+      border: 1.5px solid rgba(226, 183, 92, 0.7);
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
+    }
+
+    .score-p1 { color: #ff766b; }
+    .score-p2 { color: #67b6ff; }
+    .timer-val { color: #f6d58c; min-width: 44px; text-align: center; }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(240, 195, 109, 0.45);
+      color: #f7e6bd;
+      border-radius: 6px;
+      padding: 2px 8px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .icon-btn:hover {
+      background: rgba(240, 195, 109, 0.22);
+    }
+
+    .minimap-wrap {
+      background: rgba(8, 22, 38, 0.84);
+      border: 1.5px solid rgba(226, 183, 92, 0.65);
+      border-radius: 10px;
+      padding: 4px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    #minimap-canvas {
+      display: block;
+      width: 158px;
+      height: 158px;
+      border-radius: 6px;
+    }
+
+    /* Per-Player Half Containers */
+    .player-hud {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      width: 50vw;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    #hud-p1 { left: 0; padding-right: 84px; }
+    #hud-p2 { right: 0; padding-left: 84px; }
+
+    .cap-panel {
+      background: rgba(9, 21, 35, 0.82);
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      padding: 8px 11px;
+      max-width: 472px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+    }
+
+    #hud-p1 .cap-panel { border-left: 4px solid #e84c3d; align-self: flex-start; }
+    #hud-p2 .cap-panel { border-right: 4px solid #3498db; align-self: flex-end; }
+
+    .cap-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .cap-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff6df;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 190px;
+    }
+
+    .cap-crew {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #ffd97d;
+      white-space: nowrap;
+    }
+
+    .bars-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .bar-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 10.5px;
+      color: #cbd9e8;
+      white-space: nowrap;
+    }
+
+    .bar-track {
+      height: 7px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width 0.12s linear;
+    }
+
+    .fill-hp { background: linear-gradient(90deg, #e74c3c, #2ecc71); }
+    .fill-en { background: linear-gradient(90deg, #f39c12, #f1c40f); }
+    .fill-sat { background: linear-gradient(90deg, #9b59b6, #e67e22); }
+
+    .cannon-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      padding: 3px 7px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .cannon-bar-wrap.reloading {
+      border-color: rgba(243, 156, 18, 0.65);
+      background: rgba(243, 156, 18, 0.12);
+    }
+
+    .cannon-bar-wrap.ready {
+      border-color: rgba(46, 204, 113, 0.45);
+    }
+
+    .cannon-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #f4d081;
+      white-space: nowrap;
+      min-width: 106px;
+    }
+
+    .cannon-bar-wrap.ready .cannon-label {
+      color: #7bed9f;
+    }
+
+    .cannon-bar-wrap .bar-track {
+      flex: 1;
+      height: 7px;
+    }
+
+    .fill-cannon {
+      background: linear-gradient(90deg, #e67e22, #ffd54f);
+      transition: width 0.06s linear;
+    }
+
+    .cannon-bar-wrap.ready .fill-cannon {
+      background: linear-gradient(90deg, #27ae60, #2ecc71);
+    }
+
+    .res-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      font-size: 11.5px;
+      color: #e6eef7;
+    }
+
+    .res-chip {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 5px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .res-chip b { color: #f6d58c; }
+
+    .artifact-row {
+      display: none;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+      padding-top: 5px;
+      border-top: 1px solid rgba(240, 195, 109, 0.25);
+    }
+
+    .artifact-row.has-items {
+      display: flex;
+    }
+
+    .artifact-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(240, 195, 109, 0.24), rgba(180, 120, 24, 0.28));
+      border: 1px solid rgba(255, 217, 125, 0.78);
+      color: #fff6dc;
+      font-size: 11px;
+      font-weight: 700;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      pointer-events: auto;
+      white-space: nowrap;
+    }
+
+    .artifact-badge svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+    }
+
+    /* Floating Artifact / Treasure Popups */
+    .float-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+      min-height: 18px;
+    }
+
+    .float-pop {
+      background: linear-gradient(180deg, rgba(48, 32, 8, 0.92), rgba(24, 16, 4, 0.92));
+      border: 1.5px solid #ffd54f;
+      color: #ffe89e;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 700;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+      box-shadow: 0 6px 20px rgba(255, 196, 46, 0.32);
+      animation: floatUpFade 2.6s ease-out forwards;
+    }
+
+    @keyframes floatUpFade {
+      0% { opacity: 0; transform: translateY(14px) scale(0.9); }
+      14% { opacity: 1; transform: translateY(0) scale(1.04); }
+      72% { opacity: 1; transform: translateY(-18px) scale(1); }
+      100% { opacity: 0; transform: translateY(-38px) scale(0.96); }
+    }
+
+    /* Middle Alerts & Raid Panel (positioned above ship, below top plate) */
+    .mid-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      margin: 6px 0 auto;
+    }
+
+    .alert-banner {
+      background: rgba(152, 26, 20, 0.92);
+      border: 1.5px solid #ffb3a7;
+      color: #fff6f2;
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      text-align: center;
+      max-width: 92%;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+      display: none;
+    }
+
+    .alert-banner.info {
+      background: rgba(16, 48, 76, 0.92);
+      border-color: #f0c36d;
+      color: #fff6df;
+    }
+
+    .alert-banner.visible { display: block; }
+
+    .raid-box {
+      background: rgba(28, 12, 16, 0.92);
+      border: 2px solid #f0b84b;
+      border-radius: 12px;
+      padding: 9px 14px;
+      width: min(300px, 90%);
+      text-align: center;
+      display: none;
+      pointer-events: auto;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    }
+
+    .raid-box.visible { display: block; }
+    .raid-title { font-size: 14px; font-weight: 700; color: #ffcf6e; margin-bottom: 5px; }
+    .raid-vs { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 4px; }
+
+    /* Bottom Context Prompt & Quick Bar */
+    .bottom-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .context-prompt {
+      background: rgba(11, 28, 46, 0.90);
+      border: 1.5px solid #f0c36d;
+      border-radius: 9px;
+      padding: 5px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff4d2;
+      text-align: center;
+      display: none;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    .context-prompt.visible { display: block; }
+
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 4px;
+      pointer-events: auto;
+    }
+
+    .act-btn {
+      position: relative;
+      overflow: hidden;
+      background: rgba(9, 22, 36, 0.85);
+      border: 1px solid rgba(226, 183, 92, 0.55);
+      color: #f5ead1;
+      border-radius: 7px;
+      padding: 4px 7px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.1s ease;
+    }
+
+    .act-btn:hover { background: rgba(226, 183, 92, 0.24); }
+    .act-btn.active { background: rgba(235, 168, 45, 0.35); border-color: #ffd97d; color: #fff; }
+    .act-btn.reloading {
+      border-color: rgba(243, 156, 18, 0.85);
+      background: linear-gradient(
+        90deg,
+        rgba(230, 126, 34, 0.42) var(--reload-pct, 0%),
+        rgba(9, 22, 36, 0.90) var(--reload-pct, 0%)
+      );
+    }
+    .act-key { color: #f6c967; margin-right: 3px; }
+
+    /* Help & Game Over Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 14, 25, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 30;
+      pointer-events: auto;
+    }
+
+    .modal-backdrop.visible { display: flex; }
+
+    .modal-card {
+      width: min(640px, 94vw);
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: linear-gradient(165deg, rgba(16, 33, 52, 0.96), rgba(10, 20, 34, 0.98));
+      border: 2px solid #e2b75c;
+      border-radius: 16px;
+      padding: 24px 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-card h2 {
+      font-size: 28px;
+      color: #fff3d2;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    .help-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+
+    .help-box {
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .help-box h3 { font-size: 15px; color: #f4cb72; margin-bottom: 6px; }
+
+    .stats-summary {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin: 16px 0 20px;
+    }
+
+    /* Pre-Game AI Setup Panel */
+    .setup-bar {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 14px;
+      background: rgba(8, 19, 31, 0.72);
+      border: 1.5px solid rgba(226, 183, 92, 0.42);
+      border-radius: 12px;
+      padding: 12px 15px;
+      margin-bottom: 14px;
+      text-align: left;
+    }
+
+    .setup-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .setup-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #f4d081;
+    }
+
+    .setup-val {
+      background: rgba(240, 195, 109, 0.18);
+      border: 1px solid rgba(240, 195, 109, 0.55);
+      border-radius: 999px;
+      padding: 1px 9px;
+      color: #fff6dc;
+      font-size: 13px;
+    }
+
+    .ai-slider {
+      width: 100%;
+      accent-color: #eab955;
+      cursor: pointer;
+    }
+
+    .diff-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .diff-btn {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #d6e4f2;
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+
+    .diff-btn:hover {
+      background: rgba(240, 195, 109, 0.18);
+    }
+
+    .diff-btn.active {
+      background: linear-gradient(180deg, rgba(234, 185, 85, 0.35), rgba(196, 136, 37, 0.35));
+      border-color: #ffd97d;
+      color: #fff8e2;
+      box-shadow: 0 0 10px rgba(234, 185, 85, 0.25);
+    }
+
+    .setup-desc {
+      font-size: 12px;
+      color: #b7cadc;
+      line-height: 1.35;
+    }
+
+    /* Split-Screen Floating 3D Crew Count Badges */
+    .world-labels-half {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      width: 50vw;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 8;
+    }
+
+    #world-labels-p1 { left: 0; }
+    #world-labels-p2 { left: 50vw; }
+
+    .crew-badge {
+      position: absolute;
+      top: 0;
+      left: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 10px;
+      background: rgba(8, 20, 34, 0.86);
+      border: 1.5px solid #e2b75c;
+      color: #fff7e2;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.15;
+      white-space: nowrap;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+      will-change: transform;
+    }
+
+    .crew-badge .cb-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .crew-badge .cb-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .badge-reload {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      width: 100%;
+      min-width: 96px;
+      padding-top: 2px;
+      border-top: 1px solid rgba(255, 213, 79, 0.28);
+    }
+
+    .badge-reload-track {
+      flex: 1;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.18);
+      overflow: hidden;
+    }
+
+    .badge-reload-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #e67e22, #ffd54f);
+    }
+
+    .badge-reload-text {
+      font-size: 10px;
+      color: #ffd97d;
+      font-weight: 700;
+    }
+
+    .crew-badge.raiding {
+      border-color: #ffcf56 !important;
+      box-shadow: 0 0 12px rgba(255, 196, 46, 0.65);
+    }
+
+    .crew-badge.locked {
+      border-color: #ff5e57 !important;
+      background: rgba(54, 14, 18, 0.92);
+      color: #ffeaa7;
+      box-shadow: 0 0 14px rgba(255, 94, 87, 0.8);
+    }
+
+    .crew-badge.merchant {
+      border-color: #2ecc71;
+      color: #e9fff1;
+    }
+
+    /* Per-Viewport Storm Vignette & Weather Chip */
+    .storm-fx {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      width: 50vw;
+      pointer-events: none;
+      z-index: 9;
+      opacity: 0;
+      background: radial-gradient(circle at 50% 52%, rgba(16, 36, 56, 0.08) 32%, rgba(8, 20, 34, 0.62) 100%);
+      transition: opacity 0.16s linear;
+    }
+
+    #p1-storm-fx { left: 0; }
+    #p2-storm-fx { left: 50vw; }
+
+    .weather-pill {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(12, 32, 52, 0.88);
+      border: 1.5px solid rgba(110, 206, 255, 0.72);
+      color: #d6f3ff;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+      width: fit-content;
+    }
+
+    .weather-pill.visible { display: inline-flex; }
+    .weather-pill.tailwind { border-color: #4cd964; color: #d8ffe0; }
+    .weather-pill.headwind { border-color: #ff8c6b; color: #ffe3da; }
+    #hud-p2 .weather-pill { align-self: flex-end; }
+
+    /* Single-Player Full-Screen HUD Overrides */
+    #hud-overlay.single-player .split-divider,
+    #hud-overlay.single-player #hud-p2,
+    #hud-overlay.single-player #world-labels-p2,
+    #hud-overlay.single-player #p2-storm-fx,
+    #hud-overlay.single-player #top-p2-islands {
+      display: none !important;
+    }
+
+    #hud-overlay.single-player #hud-p1 {
+      width: 100vw;
+      padding-right: 14px;
+    }
+
+    #hud-overlay.single-player .center-top {
+      left: auto;
+      right: 14px;
+      transform: none;
+      align-items: flex-end;
+    }
+
+    #hud-overlay.single-player #world-labels-p1,
+    #hud-overlay.single-player #p1-storm-fx {
+      width: 100vw;
+    }
+
+    #help-modal.single-player .help-cols {
+      grid-template-columns: 1fr;
+    }
+
+    #help-modal.single-player #help-p2-box {
+      display: none;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.09);
+      color: #f7e6bd;
+      border: 1.5px solid rgba(240, 195, 109, 0.58);
+      border-radius: 10px;
+      padding: 12px 24px;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(240, 195, 109, 0.2);
+      transform: translateY(-1px);
+    }
+
+    @media (max-width: 920px) {
+      #hud-p1 { padding-right: 68px; }
+      #hud-p2 { padding-left: 68px; }
+      #hud-overlay.single-player #hud-p1 { padding-right: 14px; }
+      .cap-panel { padding: 6px 8px; }
+      .cap-name { font-size: 14px; max-width: 120px; }
+      .res-row { font-size: 11px; gap: 5px; }
+      .act-btn { font-size: 11px; padding: 4px 6px; }
+      #minimap-canvas { width: 104px; height: 104px; }
+      .setup-bar { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Title & Captain Setup Overlay -->
+  <div id="title-overlay" class="overlay">
+    <div class="title-card">
+      <div class="title-crest" id="title-crest">Maritime Empire • 2 Players</div>
+      <h1>Imperial Expansion</h1>
+      <p class="title-sub">Colonize islands, feed your crew, defeat sea monsters, and conquer rival strongholds!</p>
+
+      <div class="mode-row">
+        <div class="mode-group" id="mode-group" role="group" aria-label="Player Mode">
+          <button type="button" class="mode-btn" data-mode="1">1 Player</button>
+          <button type="button" class="mode-btn active" data-mode="2">2 Players</button>
+        </div>
+      </div>
+
+      <div class="captain-grid" id="captain-grid">
+        <div class="captain-box p1">
+          <div class="captain-label"><span class="flag-dot"></span> <span id="p1-setup-label">Player 1 (Left Screen)</span></div>
+          <input id="input-p1" type="text" maxlength="18" placeholder="Captain Rowan" value="Captain Rowan">
+          <div class="ctrl-mini">
+            <b>WASD</b>: Steer • <b>Space</b>: Speed Boost<br>
+            <b>E</b>: Raid / Board / Cannon • <b>G</b>: Lock Target • <b>T</b>: Trade / Collect<br>
+            <b>Q</b>: Retreat / Upgrade • <b>F</b>: Food • <b>R</b>: Rum • <b>C</b>: Repair
+          </div>
+        </div>
+        <div class="captain-box p2" id="captain-box-p2">
+          <div class="captain-label"><span class="flag-dot"></span> Player 2 (Right Screen)</div>
+          <input id="input-p2" type="text" maxlength="18" placeholder="Captain Thorne" value="Captain Thorne">
+          <div class="ctrl-mini">
+            <b>Arrows</b>: Steer • <b>Right Shift</b>: Speed Boost<br>
+            <b>Enter</b>: Raid / Board / Cannon • <b>O</b>: Lock Target • <b>P</b>: Trade / Collect<br>
+            <b>/</b>: Retreat / Upgrade • <b>M</b>: Food • <b>.</b>: Rum • <b>;</b>: Repair
+          </div>
+        </div>
+      </div>
+
+      <div class="setup-bar">
+        <div class="setup-col">
+          <div class="setup-label">
+            <span>AI Rival Captains</span>
+            <span class="setup-val" id="ai-count-val">4 Rivals</span>
+          </div>
+          <input id="input-ai-count" class="ai-slider" type="range" min="1" max="10" step="1" value="4">
+          <div class="setup-desc">Each AI captain gets a unique name, flag color, and varied crew strength.</div>
+        </div>
+        <div class="setup-col">
+          <div class="setup-label">
+            <span>AI Strength &amp; Sea Difficulty</span>
+          </div>
+          <div class="diff-group" id="diff-group">
+            <button type="button" class="diff-btn" data-diff="easy">Easy</button>
+            <button type="button" class="diff-btn active" data-diff="moderate">Moderate</button>
+            <button type="button" class="diff-btn" data-diff="competitive">Competitive</button>
+          </div>
+          <div class="setup-desc" id="diff-desc">Balanced AI fleet • 4 dynamic storms • 11 sea monsters.</div>
+        </div>
+      </div>
+
+      <div class="start-row">
+        <button id="btn-start" class="btn-primary" data-gate="loading" disabled>Loading...</button>
+      </div>
+      <div class="goal-hint">Victory condition: Capture <b>15</b> of the 29 islands, or build the strongest empire in 8 minutes.</div>
+    </div>
+  </div>
+
+  <!-- Split-Screen Gameplay HUD -->
+  <div id="hud-overlay" class="overlay">
+    <div id="world-labels-p1" class="world-labels-half"></div>
+    <div id="world-labels-p2" class="world-labels-half"></div>
+    <div id="p1-storm-fx" class="storm-fx"></div>
+    <div id="p2-storm-fx" class="storm-fx"></div>
+    <div class="split-divider"></div>
+
+    <div class="center-top">
+      <div class="match-pill">
+        <span class="score-p1" id="top-p1-islands">0 Islands</span>
+        <span class="timer-val" id="top-timer">08:00</span>
+        <span class="score-p2" id="top-p2-islands">0 Islands</span>
+        <button id="btn-mute" class="icon-btn" title="Sound">Sound: On</button>
+        <button id="btn-help" class="icon-btn" title="Controls &amp; Rules (H)">?</button>
+      </div>
+      <div class="minimap-wrap">
+        <canvas id="minimap-canvas" width="184" height="184"></canvas>
+      </div>
+    </div>
+
+    <!-- Player 1 HUD (Left Half) -->
+    <div id="hud-p1" class="player-hud">
+      <div>
+        <div class="cap-panel">
+          <div class="cap-head">
+            <div class="cap-name" id="p1-name">Captain Rowan</div>
+            <div class="cap-crew" id="p1-crew">Crew: 12</div>
+          </div>
+          <div class="bars-grid">
+            <div class="bar-item">
+              <div class="bar-label"><span>Hull</span><span id="p1-hp-val">100</span></div>
+              <div class="bar-track"><div class="bar-fill fill-hp" id="p1-hp-bar" style="width:100%"></div></div>
+            </div>
+            <div class="bar-item">
+              <div class="bar-label"><span>Energy</span><span id="p1-en-val">82%</span></div>
+              <div class="bar-track"><div class="bar-fill fill-en" id="p1-en-bar" style="width:82%"></div></div>
+            </div>
+            <div class="bar-item">
+              <div class="bar-label"><span>Mood</span><span id="p1-sat-val">80%</span></div>
+              <div class="bar-track"><div class="bar-fill fill-sat" id="p1-sat-bar" style="width:80%"></div></div>
+            </div>
+          </div>
+          <div class="cannon-bar-wrap ready" id="p1-cannon-wrap">
+            <span class="cannon-label" id="p1-cannon-val">Cannons: Ready</span>
+            <div class="bar-track"><div class="bar-fill fill-cannon" id="p1-cannon-bar" style="width:100%"></div></div>
+          </div>
+          <div class="res-row">
+            <span class="res-chip">Food: <b id="p1-food">12</b></span>
+            <span class="res-chip">Rum: <b id="p1-drinks">10</b></span>
+            <span class="res-chip">Supplies: <b id="p1-supplies">30</b></span>
+            <span class="res-chip">Gold: <b id="p1-gold">60</b></span>
+            <span class="res-chip">Speed: <b id="p1-speed">Lv.1</b></span>
+            <span class="res-chip">Escort: <b id="p1-fleet">0/1</b></span>
+          </div>
+          <div class="artifact-row" id="p1-artifacts"></div>
+        </div>
+        <div id="p1-weather" class="weather-pill"></div>
+      </div>
+
+      <div class="mid-stack">
+        <div id="p1-float-stack" class="float-stack"></div>
+        <div id="p1-alert" class="alert-banner"></div>
+        <div id="p1-raid-box" class="raid-box">
+          <div class="raid-title" id="p1-raid-title">Raid in progress!</div>
+          <div class="raid-vs"><span id="p1-raid-atk">Your Crew: 10</span><span id="p1-raid-def">Garrison: 5</span></div>
+          <div class="bar-track" style="margin-bottom:6px"><div class="bar-fill fill-en" id="p1-raid-bar" style="width:50%"></div></div>
+          <button class="act-btn" data-p="0" data-act="secondary"><span class="act-key">[Q]</span>Retreat</button>
+        </div>
+      </div>
+
+      <div class="bottom-stack">
+        <div id="p1-prompt" class="context-prompt"></div>
+        <div class="action-bar">
+          <button class="act-btn" id="p1-primary-btn" data-p="0" data-act="primary"><span class="act-key">[E]</span>Raid/Cannon</button>
+          <button class="act-btn" id="p1-lock-btn" data-p="0" data-act="lock"><span class="act-key">[G]</span>Lock</button>
+          <button class="act-btn" data-p="0" data-act="tradeCollect"><span class="act-key">[T]</span>Trade/Collect</button>
+          <button class="act-btn" data-p="0" data-act="secondary"><span class="act-key">[Q]</span>Upgrade</button>
+          <button class="act-btn" data-p="0" data-act="feed"><span class="act-key">[F]</span>Feed</button>
+          <button class="act-btn" data-p="0" data-act="drink"><span class="act-key">[R]</span>Rum</button>
+          <button class="act-btn" id="p1-repair-btn" data-p="0" data-act="repair"><span class="act-key">[C]</span>Repair</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Player 2 HUD (Right Half) -->
+    <div id="hud-p2" class="player-hud">
+      <div style="display:flex; flex-direction:column; align-items:flex-end;">
+        <div class="cap-panel">
+          <div class="cap-head">
+            <div class="cap-name" id="p2-name">Captain Thorne</div>
+            <div class="cap-crew" id="p2-crew">Crew: 12</div>
+          </div>
+          <div class="bars-grid">
+            <div class="bar-item">
+              <div class="bar-label"><span>Hull</span><span id="p2-hp-val">100</span></div>
+              <div class="bar-track"><div class="bar-fill fill-hp" id="p2-hp-bar" style="width:100%"></div></div>
+            </div>
+            <div class="bar-item">
+              <div class="bar-label"><span>Energy</span><span id="p2-en-val">82%</span></div>
+              <div class="bar-track"><div class="bar-fill fill-en" id="p2-en-bar" style="width:82%"></div></div>
+            </div>
+            <div class="bar-item">
+              <div class="bar-label"><span>Mood</span><span id="p2-sat-val">80%</span></div>
+              <div class="bar-track"><div class="bar-fill fill-sat" id="p2-sat-bar" style="width:80%"></div></div>
+            </div>
+          </div>
+          <div class="cannon-bar-wrap ready" id="p2-cannon-wrap">
+            <span class="cannon-label" id="p2-cannon-val">Cannons: Ready</span>
+            <div class="bar-track"><div class="bar-fill fill-cannon" id="p2-cannon-bar" style="width:100%"></div></div>
+          </div>
+          <div class="res-row">
+            <span class="res-chip">Food: <b id="p2-food">12</b></span>
+            <span class="res-chip">Rum: <b id="p2-drinks">10</b></span>
+            <span class="res-chip">Supplies: <b id="p2-supplies">30</b></span>
+            <span class="res-chip">Gold: <b id="p2-gold">60</b></span>
+            <span class="res-chip">Speed: <b id="p2-speed">Lv.1</b></span>
+            <span class="res-chip">Escort: <b id="p2-fleet">0/1</b></span>
+          </div>
+          <div class="artifact-row" id="p2-artifacts"></div>
+        </div>
+        <div id="p2-weather" class="weather-pill"></div>
+      </div>
+
+      <div class="mid-stack">
+        <div id="p2-float-stack" class="float-stack"></div>
+        <div id="p2-alert" class="alert-banner"></div>
+        <div id="p2-raid-box" class="raid-box">
+          <div class="raid-title" id="p2-raid-title">Raid in progress!</div>
+          <div class="raid-vs"><span id="p2-raid-atk">Your Crew: 10</span><span id="p2-raid-def">Garrison: 5</span></div>
+          <div class="bar-track" style="margin-bottom:6px"><div class="bar-fill fill-en" id="p2-raid-bar" style="width:50%"></div></div>
+          <button class="act-btn" data-p="1" data-act="secondary"><span class="act-key">[/]</span>Retreat</button>
+        </div>
+      </div>
+
+      <div class="bottom-stack">
+        <div id="p2-prompt" class="context-prompt"></div>
+        <div class="action-bar">
+          <button class="act-btn" id="p2-primary-btn" data-p="1" data-act="primary"><span class="act-key">[Enter]</span>Raid/Cannon</button>
+          <button class="act-btn" id="p2-lock-btn" data-p="1" data-act="lock"><span class="act-key">[O]</span>Lock</button>
+          <button class="act-btn" data-p="1" data-act="tradeCollect"><span class="act-key">[P]</span>Trade/Collect</button>
+          <button class="act-btn" data-p="1" data-act="secondary"><span class="act-key">[/]</span>Upgrade</button>
+          <button class="act-btn" data-p="1" data-act="feed"><span class="act-key">[M]</span>Feed</button>
+          <button class="act-btn" data-p="1" data-act="drink"><span class="act-key">[.]</span>Rum</button>
+          <button class="act-btn" id="p2-repair-btn" data-p="1" data-act="repair"><span class="act-key">[;]</span>Repair</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="help-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <h2>Controls &amp; Rules</h2>
+      <div class="help-cols">
+        <div class="help-box">
+          <h3 id="help-p1-title">Player 1 (Left)</h3>
+          <b>W A S D</b> — Steer ship<br>
+          <b>Space</b> — Speed Boost (overuse damages hull)<br>
+          <b>E</b> — Raid Island / Capture Neutral / Board / Fire Cannons (1.5s reload)<br>
+          <b>G or X</b> — Lock / Unlock nearby enemy fleet for close raids<br>
+          <b>T</b> — Trade (Merchant, Rival, or AI) / Collect Supplies &amp; Treasure<br>
+          <b>Q</b> — Retreat from Raid / Speed Upgrade at friendly dock<br>
+          <b>F</b> — Feed Crew (+Energy) • <b>R</b> — Serve Rum (+Mood)<br>
+          <b>C</b> — Urgent Hull Repair (assigns 3 crew to repairs)
+        </div>
+        <div class="help-box" id="help-p2-box">
+          <h3>Player 2 (Right)</h3>
+          <b>Arrow Keys</b> — Steer ship<br>
+          <b>Right Shift</b> — Speed Boost<br>
+          <b>Enter</b> — Raid Island / Capture Neutral / Board / Fire Cannons (1.5s reload)<br>
+          <b>O or K</b> — Lock / Unlock nearby enemy fleet for close raids<br>
+          <b>P</b> — Trade (Merchant, Rival, or AI) / Collect Supplies &amp; Treasure<br>
+          <b>/ or Backspace</b> — Retreat from Raid / Speed Upgrade at friendly dock<br>
+          <b>M</b> — Feed Crew (+Energy) • <b>.</b> — Serve Rum (+Mood)<br>
+          <b>;</b> — Urgent Hull Repair (assigns 3 crew to repairs)
+        </div>
+      </div>
+      <p style="font-size:13.5px; color:#d2e0ee; margin-bottom:16px; line-height:1.5;">
+        • <b>Target Lock-On &amp; Escort Ship:</b> Press <b>[G]</b> / <b>[O]</b> to lock onto a nearby enemy ship for close-quarters raids. Once your crew reaches <b>25+</b>, defeating or boarding an enemy captain lets you claim <b>1 raided ship as an Escort</b>. If your main ship is sunk, your escort goes down with it!<br>
+        • <b>Island Supply Lifeline:</b> Food and rum drain steadily at sea — colonize islands and return regularly with <b>[T]</b> / <b>[P]</b> to restock provisions and keep crew energy &amp; mood high.<br>
+        • <b>Dynamic Storm Zones &amp; Sea Waves:</b> Moving storms bring crosswinds, heavier steering, and mild hull &amp; crew mood damage. Ride with the storm tailwind for extra speed, and avoid boosting inside storms.<br>
+        • <b>Peaceful Trading &amp; Hidden Treasure:</b> Use <b>[T]</b> / <b>[P]</b> to trade with Merchant Ships or rivals, collect supplies, and claim <b>Hidden Treasure Islands</b> with passive <b>Special Artifacts</b>.<br>
+        • <b>Raids &amp; Boarding Power:</b> Use <b>[E]</b> / <b>[Enter]</b> for combat and raids. Combat strength depends on crew size, escort bonus, energy, and mood. Islands are only lost when directly raided and conquered.
+      </p>
+      <div style="text-align:center;">
+        <button id="btn-close-help" class="btn-primary" style="font-size:16px; padding:9px 26px;">Continue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over / Victory Modal -->
+  <div id="gameover-overlay" class="modal-backdrop">
+    <div class="modal-card" style="text-align:center;">
+      <div class="title-crest">Imperial Victory</div>
+      <h2 id="winner-title">Captain Rowan Wins!</h2>
+      <p id="winner-reason" style="color:#d6e2ef; font-size:15px;"></p>
+      <div class="stats-summary" id="winner-stats"></div>
+      <div class="start-row">
+        <button id="btn-restart" class="btn-primary">Play Again</button>
+        <button id="btn-menu" class="btn-secondary">Main Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dist/bundle.js"></script>
+</body>
+</html>
